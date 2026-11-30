@@ -10,6 +10,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Removed support for Python 3.9
 - Reorganized the Jupyter notebooks for Read the Docs into three notebooks:
   `classic_hy`, `split_hy_and_interop` and `hurwitz_and_examples`
+- `notebooks/hurwitz_and_examples.ipynb`: the two cryptography examples were
+  rewritten. The factorization example now compares factors up to unit
+  migration and no longer claims that factoring is hard; the key-exchange
+  example now shows the attack that breaks it.
 
 ### Added
 
@@ -19,13 +23,6 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `notebooks/hurwitz_and_examples.ipynb`: new examples on exact 3D rotations,
   the binary tetrahedral group (with an optional check against `finalg`), sums
   of four squares, and Hurwitz division and the Euclidean algorithm.
-
-### Changed
-
-- `notebooks/hurwitz_and_examples.ipynb`: the two cryptography examples were
-  rewritten. The factorization example now compares factors up to unit
-  migration and no longer claims that factoring is hard; the key-exchange
-  example now shows the attack that breaks it.
 
 ## [0.2.0] - 2026-10-11
 
