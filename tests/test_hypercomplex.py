@@ -35,6 +35,7 @@ Organization:
                               reading text at a given rank, so that str/parse
                               round trips for every value (the quaternion j
                               prints as '(j)')
+    TestTextOperandRank     - text operands are read at the other operand's rank
     TestParseStrict         - white space and dangling/doubled signs in the text:
                               only the forms that str() can produce, plus the
                               spacing people write by hand, are accepted
@@ -2537,11 +2538,12 @@ class TestSignatureCoercionAndMixing(unittest.TestCase):
         sq = Hy.from_array([1, 2, 3, 4], signs="split-quaternion")
         r = sq + '1+j'
         self.assertEqual(r.signs, (-1, 1))
-        # the rank-1 text '1+j' embeds as 1 + i, exactly as in the
-        # classical algebra (rank-1 'j' is the level-1 unit, 'i' at rank 2)
-        self.assertEqual(r, Hy.from_array([2, 3, 3, 4], signs="split-quaternion"))
+        # the text is read at the other operand's rank, so 'j' is the
+        # quaternion j (not the rank-1 unit, which is i at rank 2)
+        self.assertEqual(r, Hy.from_array([2, 2, 4, 4], signs="split-quaternion"))
         self.assertEqual(sq, '1+2i+3j+4k')
-        # a string of lower rank embeds; one of higher rank pads with -1
+        # a string needing a lower rank is read at the operand's rank; one
+        # needing a higher rank pads with -1
         sc = Hy(1, 2, mu=1)
         self.assertEqual((sc + '1+j').signs, (1,))
         r2 = sc + '1+i+j+k'       # rank-2 text read as signs (1, -1)
@@ -3807,6 +3809,61 @@ def _rank_of(rows):
 
 def main():
     unittest.main()
+
+
+class TestTextOperandRank(unittest.TestCase):
+    """Text operands are read at the rank and in the algebra of the other
+    operand, so the quaternion j + 'j' is 2j (it was i+j, because the text
+    'j' was read as the rank-1 unit)."""
+
+    def test_j_is_the_quaternion_j_next_to_a_quaternion(self):
+        q = Hy.parse('j', rank=2)
+        self.assertEqual(q + 'j', Hy.parse('2j', rank=2))
+        self.assertEqual('j' + q, Hy.parse('2j', rank=2))
+        self.assertEqual(q - 'j', 0)
+        self.assertEqual(q * 'j', -1)
+        self.assertEqual(q, 'j')
+        self.assertEqual(q + 'j', q + Hy.parse('j', rank=2))
+
+    def test_j_stays_the_complex_unit_next_to_a_complex_number(self):
+        z = Hy(1, 2)
+        self.assertEqual(z + 'j', Hy(1, 3))
+        self.assertEqual(z + '3+j', Hy(4, 3))
+
+    def test_agrees_with_parse_at_the_operands_rank(self):
+        rng = random.Random(11)
+        texts = ['j', 'i', 'k', '1+j', '2i-3j', '1/2+k', '-i+j+k', 'L', 'iL+2kL', 'u3', '1+u5']
+        for rank in range(1, 4):
+            for _ in range(10):
+                x = Hy.from_array([Fraction(rng.randint(-5, 5)) for _ in range(2 ** rank)])
+                for text in texts:
+                    try:
+                        y = Hy.parse(text, rank=x.rank)
+                    except ValueError:
+                        continue            # needs a higher rank; see below
+                    with self.subTest(rank=rank, x=x, text=text):
+                        self.assertEqual(x + text, x + y)
+                        self.assertEqual(text + x, y + x)
+                        self.assertEqual((x + text).rank, x.rank)
+
+    def test_text_needing_a_higher_rank_is_still_read_at_that_rank(self):
+        z = Hy(1, 2)
+        self.assertEqual(z + 'k', Hy.parse('1+2i+k', rank=2))
+        self.assertEqual((z + 'k').rank, 2)
+        self.assertEqual((z + 'kL').rank, 3)
+
+    def test_other_signatures(self):
+        sq = Hy.from_array([1, 2, 3, 4], signs=(-1, 1))
+        self.assertEqual(sq + 'j', Hy.from_array([1, 2, 4, 4], signs=(-1, 1)))
+        sc = Hy(1, 2, mu=1)
+        self.assertEqual(sc + 'j', Hy(1, 3, mu=1))
+
+    def test_malformed_text_operands_still_fail(self):
+        q = Hy.parse('j', rank=2)
+        for text in ('1 2', '1+', 'jj', 'x'):
+            with self.subTest(text=text):
+                with self.assertRaises((ValueError, TypeError)):
+                    q + text
 
 
 class TestParseStrict(unittest.TestCase):

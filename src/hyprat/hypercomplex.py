@@ -157,8 +157,9 @@ values ``y`` with ``some_hy * y == 0`` (``kind="right"`` for ``y * some_hy
 Values of different signatures never mix: ``+ - * /`` raise ``ValueError``
 (a lower-rank value embeds into a higher-rank one only when its signature
 is a prefix of the other's), ``==`` is simply ``False``, and plain
-numbers (and text such as ``'1+j'``, read in the other operand's algebra)
-mix freely.  The conversions to other quaternion packages, and
+numbers (and text such as ``'1+j'``, read at the other operand's rank and
+in its algebra, so ``'j'`` is the quaternion ``j`` when the other operand is
+a quaternion) mix freely.  The conversions to other quaternion packages, and
 ``complex()``, accept only the classical algebras.
 
 Interoperability with other quaternion packages
@@ -615,9 +616,17 @@ class Hy:
                     try:
                         return Fraction(other)
                     except ValueError:
-                        # Text such as '1+2j' carries no signature of its
-                        # own, so it is read in *this* value's algebra.
-                        return _parse(other, signs=self.signs, pad=True)
+                        # Text such as '1+2j' carries neither a rank nor a
+                        # signature of its own, so it is read at *this*
+                        # value's rank and in its algebra: that is what
+                        # makes 'j' the quaternion j for a quaternion, and
+                        # the complex unit for a complex number.  Text that
+                        # needs more units than this rank has is read at
+                        # the higher rank instead, as before.
+                        try:
+                            return _parse(other, signs=self.signs, rank=self.rank)
+                        except ValueError:
+                            return _parse(other, signs=self.signs, pad=True)
                 return _coerce_component(other)
             except (TypeError, ValueError):
                 return None

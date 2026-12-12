@@ -8,6 +8,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Removed support for Python 3.9
+- Text operands in arithmetic and comparison are now read at the rank of the
+  other operand (and in its algebra), so `'j'` is the quaternion `j` when the
+  other operand is a quaternion: `Hy.parse('j', rank=2) + 'j'` is `(2j)`, where
+  it was `(i+j)` because the text was read as the rank-1 unit.  Text that needs
+  more units than the other operand's rank provides is still read at the higher
+  rank, and nothing that worked before now fails.  Text next to a complex number
+  (rank 1) is read as before
 - `Hy.parse` (and so `Hy('...')`, `Hy.from_string` and text operands such as
   `x + '1+2j'`) is now strict about white space and signs, and raises
   `ValueError` for malformed text that it used to accept silently.  White space
