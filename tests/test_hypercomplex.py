@@ -35,6 +35,9 @@ Organization:
                               reading text at a given rank, so that str/parse
                               round trips for every value (the quaternion j
                               prints as '(j)')
+    TestParseStrict         - white space and dangling/doubled signs in the text:
+                              only the forms that str() can produce, plus the
+                              spacing people write by hand, are accepted
     TestIsGaussian          - .is_gaussian() across ranks and signatures
     TestIsLipschitzHurwitz  - .is_lipschitz() / .is_hurwitz() across ranks,
                               signatures and half-integer coordinates
@@ -113,6 +116,7 @@ Algebraic laws are checked empirically via seeded random fuzzing
 import importlib
 import math
 import random
+import re
 import sys
 import types
 import unittest
@@ -3803,6 +3807,83 @@ def _rank_of(rows):
 
 def main():
     unittest.main()
+
+
+class TestParseStrict(unittest.TestCase):
+    """Hy.parse is strict about white space and signs.
+
+    White space is allowed only at the ends, just inside the outer
+    parentheses, and around + - and /.  Every sign must be followed by a number
+    or a unit.  Everything else used to be accepted silently ('1 2' was 12).
+    """
+
+    BAD_SPACING = ['1 2', '1 2j', '3 j', 'k L', '1+2 i+3 j', '1 2/3',
+                   '1\t+2j', '( 1 2 )', '1+2j 3']
+    BAD_SIGNS = ['1+', '1-', '+', '-', '--1', '++1', '1++2j', '1+-2j', '1-+2j',
+                 '1+2j+', '(1+)', '( - )']
+    EMPTY = ['', ' ', '()', '( )', '(  )']
+    GOOD = [('1+2j', ('1', '2')), ('1 + 2j', ('1', '2')),
+            (' (1 + 2j) ', ('1', '2')), ('( 1+2j )', ('1', '2')),
+            ('1 - j', ('1', '-1')), ('- 1', ('-1',)), ('-j', ('0', '-1')),
+            ('+1+j', ('1', '1')), ('1 / 2 + j', ('1/2', '1')),
+            ('1/ 2', ('1/2',)), ('1 /2', ('1/2',)), ('(  1 )', ('1',)),
+            ('1.5+2.25j', ('3/2', '9/4'))]
+
+    def test_malformed_text_is_rejected(self):
+        for text in self.BAD_SPACING + self.BAD_SIGNS + self.EMPTY:
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError):
+                    Hy.parse(text)
+
+    def test_malformed_text_is_rejected_with_rank_and_signs(self):
+        for text in self.BAD_SPACING + self.BAD_SIGNS:
+            for kw in ({'rank': 2}, {'signs': (-1, -1)}, {'unit': 'i'},
+                       {'rank': 3, 'signs': (-1, -1, -1)}):
+                with self.subTest(text=text, kw=kw):
+                    with self.assertRaises(ValueError):
+                        Hy.parse(text, **kw)
+
+    def test_constructor_and_from_string_reject_it_too(self):
+        for text in ('1 2', '1+', '--1'):
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError):
+                    Hy(text)
+                with self.assertRaises(ValueError):
+                    Hy.from_string(text)
+
+    def test_operand_text_is_strict_too(self):
+        x = Hy(1, 2)
+        for text in ('1 2', '1+', '3 j'):
+            with self.subTest(text=text):
+                with self.assertRaises((ValueError, TypeError)):
+                    x + text
+        self.assertEqual(x + '1 + 2', Hy(4, 2))
+
+    def test_human_spacing_is_accepted(self):
+        for text, coords in self.GOOD:
+            with self.subTest(text=text):
+                self.assertEqual(Hy.parse(text), Hy(*coords))
+
+    def test_error_message_says_what_is_allowed(self):
+        with self.assertRaisesRegex(ValueError, 'white space'):
+            Hy.parse('1 2')
+        with self.assertRaisesRegex(ValueError, 'followed by a number or a unit'):
+            Hy.parse('1+')
+
+    def test_str_with_spaces_added_in_allowed_places_round_trips(self):
+        rng = random.Random(7)
+        for rank in range(1, 5):
+            for _ in range(60):
+                x = Hy.from_array(
+                    [Fraction(rng.randint(-9, 9), rng.choice([1, 2, 3]))
+                     for _ in range(2 ** rank)])
+                text = str(x)
+                spaced = re.sub(r'([+/-])', r' \1 ', text)
+                spaced = '  ( ' + spaced[1:-1].strip() + ' )  ' \
+                    if spaced.startswith('(') else '  ' + spaced + '  '
+                with self.subTest(text=text, spaced=spaced):
+                    self.assertEqual(Hy.parse(spaced, rank=x.rank), x)
+                    self.assertEqual(Hy.parse(text, rank=x.rank), x)
 
 
 if __name__ == '__main__':

@@ -8,6 +8,17 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Removed support for Python 3.9
+- `Hy.parse` (and so `Hy('...')`, `Hy.from_string` and text operands such as
+  `x + '1+2j'`) is now strict about white space and signs, and raises
+  `ValueError` for malformed text that it used to accept silently.  White space
+  is allowed only at the ends, just inside the outer parentheses, and around
+  `+`, `-` and `/`; inside a number or between a coefficient and its unit it is
+  an error, so `'1 2'` (it was `12`), `'3 j'` (it was `3j`) and `'k L'` (it was
+  `kL`) are rejected.  Every `+` or `-` must be followed by a number or a unit,
+  so `'1+'`, `'+'`, `'--1'`, `'1++2j'` and `'1+-2j'` are rejected.  Everything
+  that `str()` produces, and spacing such as `'( 1 + 2j )'` or `'1 / 2 + j'`,
+  parses exactly as before.  (`Hu.parse` was already strict; unlike `Hy.parse`
+  it also rejects spaces around `/`.)
 - `Hy.parse(text, signs=...)` with more signs than the rank the text implies is no
   longer an error: the number of signs is the rank, and the text is read at that
   rank, so `Hy.parse('1+2j', signs=(-1, 1))` is now the quaternion `1+2j` (it

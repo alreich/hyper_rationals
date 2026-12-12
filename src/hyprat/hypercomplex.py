@@ -814,6 +814,22 @@ class Hy:
         ``signs=`` are given, the length of ``signs`` must equal ``rank``;
         with ``unit=``, the rank can only be 1.
 
+        The text must have the shape that ``str`` produces, without the
+        outer parentheses being required.  White space is allowed at the
+        ends, just inside the outer parentheses and around ``+``, ``-`` and
+        ``/``, but not inside a number or between a coefficient and its unit,
+        and every sign must be followed by a number or a unit::
+
+            >>> Hy.parse('( 1 + 2j )')
+            Hy('1', '2')
+            >>> Hy.parse('1 2')  # doctest: +IGNORE_EXCEPTION_DETAIL
+            Traceback (most recent call last):
+                ...
+            ValueError: cannot parse '1 2': white space is only allowed ...
+
+        so ``'1 2'`` is not 12, and ``'3 j'``, ``'1+'`` and ``'1++2j'`` are
+        errors too.
+
         Everything that ``gint``'s ``Zi`` and ``Qi`` print is accepted
         as-is -- ``'(2-3j)'``, ``'7j'``, ``'5'``, ``'(1/2-3/5j)'`` -- with
         one exception: a ``Zi``/``Qi`` whose unit symbol has been set to
@@ -2304,12 +2320,21 @@ _TERM_RE = re.compile(
 
 
 def _parse(s: str, signs=None, pad: bool = False, unit=None, rank=None) -> Hy:
+    original = s
     s = s.strip()
     if s.startswith("(") and s.endswith(")"):
-        s = s[1:-1]
-    s = s.replace(" ", "")
+        s = s[1:-1].strip(" ")
+    # Spaces are fine around + - and /, and nowhere else: not inside a number
+    # and not between a coefficient and its unit, where deleting them would
+    # silently turn '1 2' into 12.
+    s = re.sub(r" *([+/-]) *", r"\1", s)
     if s == "":
         raise ValueError("cannot parse an empty hypercomplex expression")
+    if re.search(r"\s", s):
+        raise ValueError(
+            f"cannot parse {original!r}: white space is only allowed at the "
+            "ends, just inside the outer parentheses, and around +, - and /"
+        )
 
     if rank is not None or (signs is not None and not pad):
         # The rank is given, or else it is the number of signs, as it is for
@@ -2337,6 +2362,13 @@ def _parse(s: str, signs=None, pad: bool = False, unit=None, rank=None) -> Hy:
         s = s.replace(unit, "j")
 
     tokens = re.findall(r"[+-]?[^+-]+", s)
+    if "".join(tokens) != s:
+        # findall silently skips a sign that nothing follows (as in '1+') and
+        # all but the last of several signs in a row (as in '1++2j')
+        raise ValueError(
+            f"cannot parse {original!r}: every + or - must be followed by a "
+            "number or a unit, and two signs may not follow each other"
+        )
     coeff_map: dict = {}
     max_e_index = 0
     has_i = has_k = False
