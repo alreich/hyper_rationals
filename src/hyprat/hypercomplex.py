@@ -52,7 +52,7 @@ String forms
 ``str()`` renders a value the way Python renders ``complex`` numbers
 for rank 1 (using ``j``), the customary ``a+bi+cj+dk`` notation for
 rank 2, ``i, j, k, L, iL, jL, kL`` basis labels for rank 3 ("octonions"),
-and ``e1 .. e(2**rank - 1)`` (etc.) imaginary units for rank >= 4::
+and ``u1 .. u(2**rank - 1)`` (etc.) imaginary units for rank >= 4::
 
     str(Hy('5/2', '16/5'))                 -> '(5/2+16/5j)'
     str(Hy(Hy(1, 2), Hy(3, 4)))            -> '(1+2i+3j+4k)'
@@ -226,8 +226,8 @@ the units for its own rank::
 ``some_hy.latex()`` renders a value as a LaTeX math expression, for
 display in a Jupyter notebook (e.g. via ``IPython.display.Math``).
 Basis units at rank 1-3 (``j``; ``i, j, k``; ``i, j, k, L, iL, jL,
-kL``) render unchanged; the ``e1, e2, ...`` labels used from rank 4
-up are subscripted (``e_{1}``, ``e_{2}``, ...); noninteger
+kL``) render unchanged; the ``u1, u2, ...`` labels used from rank 4
+up are subscripted (``u_{1}``, ``u_{2}``, ...); noninteger
 coefficients are rendered as ``\\frac{num}{den}``
 (the default, ``vinculum='horizontal'``) or as a plain slash,
 ``num/den`` (``vinculum='diagonal'``)::
@@ -805,7 +805,7 @@ class Hy:
 
         Without ``signs=`` or ``rank=`` the rank is implied by the text:
         the units ``i`` or ``k`` mean rank 2 or more, ``L``, ``iL``,
-        ``jL``, ``kL`` rank 3 or more, ``e1, e2, ...`` rank 4 or more, and
+        ``jL``, ``kL`` rank 3 or more, ``u1, u2, ...`` rank 4 or more, and
         otherwise rank 1.  That is ambiguous for ``j``, which is the one
         unit at rank 1 but the *second* unit at rank 2 and up.  ``str``
         writes the quaternion ``j`` as ``'(j)'``, and with neither of the
@@ -864,6 +864,7 @@ class Hy:
             Hy('2', '-3')
             >>> Hy.parse('(2-3i)')
             Hy(Hy('2', '-3'), Hy('0', '0'))
+
         """
         return _parse(s, signs=signs, unit=unit, rank=rank)
 
@@ -1260,9 +1261,9 @@ class Hy:
 
         Basis-unit labels are rendered the same way :func:`str` renders
         them (``j`` at rank 1; ``i``, ``j``, ``k`` at rank 2; ``i, j,
-        k, L, iL, jL, kL`` at rank 3), except that the ``e1, e2, ...``
-        labels used from rank 4 up are subscripted: ``e5`` becomes
-        ``e_{5}``.
+        k, L, iL, jL, kL`` at rank 3), except that the ``u1, u2, ...``
+        labels used from rank 4 up are subscripted: ``u5`` becomes
+        ``u_{5}``.
 
         Parameters
         ----------
@@ -2274,7 +2275,7 @@ def _basis_labels(rank: int):
     if rank == 3:
         # return list(_OCTONION_LABELS)
         return ["", "i", "j", "k", "L", "iL", "jL", "kL"]
-    return [""] + [f"e{i}" for i in range(1, n)]
+    return [""] + [f"u{i}" for i in range(1, n)]
 
 
 def _format_terms(coeffs, labels) -> str:
@@ -2302,9 +2303,9 @@ def _format_terms(coeffs, labels) -> str:
 # ============================================================================
 
 def _latex_unit_label(lbl: str) -> str:
-    """'' / 'i' / 'j' / 'k' pass through unchanged; 'e12' -> 'e_{12}'."""
-    if lbl.startswith("e") and lbl[1:].isdigit():
-        return f"e_{{{lbl[1:]}}}"
+    """'' / 'i' / 'j' / 'k' pass through unchanged; 'u12' -> 'u_{12}'."""
+    if lbl.startswith("u") and lbl[1:].isdigit():
+        return f"u_{{{lbl[1:]}}}"
     return lbl
 
 
@@ -2342,7 +2343,7 @@ def _format_terms_latex(coeffs, labels, vinculum: str) -> str:
 # ============================================================================
 
 _TERM_RE = re.compile(
-    r"^([+-]?)(\d+/\d+|\d+\.\d+|\d+)?(iL|jL|kL|i|j|k|L|e\d+)?$"
+    r"^([+-]?)(\d+/\d+|\d+\.\d+|\d+)?(iL|jL|kL|i|j|k|L|u\d+)?$"
 )
 
 
@@ -2382,7 +2383,7 @@ def _parse(s: str, signs=None, pad: bool = False, unit=None, rank=None) -> Hy:
         if unit not in ("i", "j"):
             raise ValueError(f"unit must be 'i' or 'j', not {unit!r}")
         other = {"i": "j", "j": "i"}[unit]
-        if any(ch in s for ch in (other, "k", "L", "e")):
+        if any(ch in s for ch in (other, "k", "L", "u")):
             raise ValueError(
                 f"{s!r} uses units other than {unit!r}, which unit={unit!r} "
                 "does not allow"
@@ -2398,7 +2399,7 @@ def _parse(s: str, signs=None, pad: bool = False, unit=None, rank=None) -> Hy:
             "number or a unit, and two signs may not follow each other"
         )
     coeff_map: dict = {}
-    max_e_index = 0
+    max_u_index = 0
     has_i = has_k = False
     has_octonion_only = False  # 'L', 'iL', 'jL', 'kL' -- unique to rank 3
 
@@ -2419,8 +2420,8 @@ def _parse(s: str, signs=None, pad: bool = False, unit=None, rank=None) -> Hy:
             has_k = True
         elif label in ("L", "iL", "jL", "kL"):
             has_octonion_only = True
-        elif label.startswith("e"):
-            max_e_index = max(max_e_index, int(label[1:]))
+        elif label.startswith("u"):
+            max_u_index = max(max_u_index, int(label[1:]))
         coeff_map[label] = coeff_map.get(label, Fraction(0)) + value
 
     if rank is not None:
@@ -2441,11 +2442,11 @@ def _parse(s: str, signs=None, pad: bool = False, unit=None, rank=None) -> Hy:
         coeffs = [coeff_map.get(lbl, Fraction(0)) for lbl in labels]
         return _unflatten(coeffs, rank, explicit_signs)
 
-    if max_e_index > 0:
-        # 'e1, e2, ...' labels are only used from rank 4 up (octonions,
+    if max_u_index > 0:
+        # 'u1, u2, ...' labels are only used from rank 4 up (octonions,
         # rank 3, use the 'i/j/k/L/iL/jL/kL' labels instead).
         n = 16
-        while n - 1 < max_e_index:
+        while n - 1 < max_u_index:
             n *= 2
         rank = n.bit_length() - 1
         labels = _basis_labels(rank)

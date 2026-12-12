@@ -35,6 +35,7 @@ Organization:
                               reading text at a given rank, so that str/parse
                               round trips for every value (the quaternion j
                               prints as '(j)')
+    TestUnitLabelsFromRank4 - units u1, u2, ... from rank 4 up; e labels removed
     TestPickleAndCopy       - pickle / copy / deepcopy round trips, all ranks
     TestTextOperandRank     - text operands are read at the other operand's rank
     TestParseStrict         - white space and dangling/doubled signs in the text:
@@ -713,12 +714,12 @@ class TestStringForms(unittest.TestCase):
         o = Hy(Hy(Hy(1, 0), Hy(0, 0)), Hy(Hy(0, 1), Hy(0, 0)))
         self.assertEqual(str(o), '(1+iL)')
 
-    def test_str_rank_4_uses_e_labels_up_to_e15(self):
+    def test_str_rank_4_uses_u_labels_up_to_u15(self):
         coeffs = [Fraction(0)] * 16
         coeffs[0] = Fraction(1)
         coeffs[15] = Fraction(-2)
         s = _unflatten(coeffs, 4)
-        self.assertEqual(str(s), '(1-2e15)')
+        self.assertEqual(str(s), '(1-2u15)')
 
     def test_repr_round_trips(self):
         for h in (
@@ -917,7 +918,7 @@ class TestMatrixRepresentation(unittest.TestCase):
 
     def test_sedenion_zero_divisor_gives_singular_matrix(self):
         # A known rank-4 zero divisor under this library's basis ordering:
-        # (e1 + e10) * (e4 - e15) == 0, even though neither factor is zero.
+        # (u1 + u10) * (u4 - u15) == 0, even though neither factor is zero.
         units = Hy.units(4)
         positive = [u for name, u in units.items() if not name.startswith("-")]
         a = positive[1] + positive[10]
@@ -1006,12 +1007,12 @@ class TestLatex(unittest.TestCase):
         o = Hy(Hy(Hy(1, 0), Hy(0, 0)), Hy(Hy(0, 1), Hy(0, 0)))
         self.assertEqual(o.latex(), "1+iL")
 
-    def test_latex_rank_4_subscripts_multidigit_e_labels(self):
+    def test_latex_rank_4_subscripts_multidigit_u_labels(self):
         coeffs = [Fraction(0)] * 16
         coeffs[0] = Fraction(1)
         coeffs[15] = Fraction(-2)
         h = _unflatten(coeffs, 4)
-        self.assertEqual(h.latex(), "1-2e_{15}")
+        self.assertEqual(h.latex(), "1-2u_{15}")
 
     def test_latex_mode_plain_default(self):
         self.assertEqual(Hy(1, 2).latex(mode='plain'), Hy(1, 2).latex())
@@ -1028,7 +1029,7 @@ class TestLatex(unittest.TestCase):
 
     def test_latex_unit_coefficient_omits_the_1(self):
         # a coefficient of exactly 1 (or -1) drops the leading "1", just
-        # like str() does -- e.g. "e_{5}", not "1e_{5}".
+        # like str() does -- e.g. "u_{5}", not "1u_{5}".
         self.assertEqual(Hy(0, 1).latex(), "j")
         self.assertEqual(Hy(0, -1).latex(), "-j")
 
@@ -1041,8 +1042,8 @@ class TestLatex(unittest.TestCase):
         self.assertEqual(_latex_unit_label("iL"), "iL")
         self.assertEqual(_latex_unit_label("jL"), "jL")
         self.assertEqual(_latex_unit_label("kL"), "kL")
-        self.assertEqual(_latex_unit_label("e1"), "e_{1}")
-        self.assertEqual(_latex_unit_label("e15"), "e_{15}")
+        self.assertEqual(_latex_unit_label("u1"), "u_{1}")
+        self.assertEqual(_latex_unit_label("u15"), "u_{15}")
 
     def test_format_fraction_latex_helper(self):
         self.assertEqual(_format_fraction_latex(Fraction(3), "horizontal"), "3")
@@ -1082,7 +1083,7 @@ class TestParsing(unittest.TestCase):
 
     def test_parse_rank_3_and_4(self):
         self.assertEqual(Hy.parse('1+iL'), Hy(Hy(Hy(1, 0), Hy(0, 0)), Hy(Hy(0, 1), Hy(0, 0))))
-        self.assertEqual(Hy.parse('1-2e15').rank, 4)
+        self.assertEqual(Hy.parse('1-2u15').rank, 4)
 
     def test_parse_rank_3_octonion_labels(self):
         self.assertEqual(
@@ -1114,16 +1115,16 @@ class TestParsing(unittest.TestCase):
             Hy.parse('()')
 
     def test_parse_inconsistent_units_raises(self):
-        # 'i' is a rank <= 3 label; 'e5' only appears from rank 4 up
-        # (labels e1..e15), so the two are inconsistent together.
+        # 'i' is a rank <= 3 label; 'u5' only appears from rank 4 up
+        # (labels u1..u15), so the two are inconsistent together.
         with self.assertRaises(ValueError):
-            Hy.parse('1+i+e5')
+            Hy.parse('1+i+u5')
 
-    def test_parse_inconsistent_octonion_and_e_label_raises(self):
-        # 'L' is an octonion-only (rank 3) label; 'e5' only appears from
+    def test_parse_inconsistent_octonion_and_u_label_raises(self):
+        # 'L' is an octonion-only (rank 3) label; 'u5' only appears from
         # rank 4 up, so the two are inconsistent together.
         with self.assertRaises(ValueError):
-            Hy.parse('1+L+e5')
+            Hy.parse('1+L+u5')
 
     def test_module_level_parse_function(self):
         self.assertEqual(_parse('5/2+16/5j'), Hy('5/2', '16/5'))
@@ -2871,7 +2872,7 @@ def sparse_values(signs, rng, count, max_terms=4):
     return out
 
 
-# the classical sedenion zero divisor used in the matrix tests: e1 + e10
+# the classical sedenion zero divisor used in the matrix tests: u1 + u10
 SEDENION_ZD = [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]
 
 
@@ -3056,7 +3057,7 @@ class TestParseUnit(unittest.TestCase):
     # noinspection PyTypeChecker
     def test_other_units_are_rejected(self):
         for text, unit in [("1+2j", "i"), ("1+2i", "j"), ("1+2k", "i"),
-                           ("1+iL", "i"), ("1+e4", "j"), ("1+i+j", "i")]:
+                           ("1+iL", "i"), ("1+u4", "j"), ("1+i+j", "i")]:
             with self.assertRaises(ValueError, msg=(text, unit)):
                 Hy.parse(text, unit=unit)
 
@@ -3111,15 +3112,15 @@ class TestParseRank(unittest.TestCase):
         y = Hy.parse("(1+2j)", rank=3)
         self.assertEqual(y.rank, 3)
         self.assertEqual(y.to_array(), [1, 0, 2, 0, 0, 0, 0, 0])
-        self.assertEqual(Hy.parse("(e3)", rank=5).rank, 5)
-        self.assertEqual(Hy.parse("(e3)", rank=5).to_array()[3], 1)
+        self.assertEqual(Hy.parse("(u3)", rank=5).rank, 5)
+        self.assertEqual(Hy.parse("(u3)", rank=5).to_array()[3], 1)
         self.assertEqual(Hy.parse("5", rank=4).to_array(), [5] + [0] * 15)
         self.assertEqual(Hy.parse("0", rank=3), 0)
         self.assertEqual(Hy.parse("0", rank=3).rank, 3)
 
     def test_rank_agrees_with_the_default_when_the_text_fixes_the_rank(self):
         for text, rank in [("(2-3i)", 2), ("(1+2i+3j+4k)", 2), ("(1+iL)", 3),
-                           ("(5/2+e4)", 4), ("(-kL)", 3), ("(1+e9)", 4), ("(1+e17)", 5)]:
+                           ("(5/2+u4)", 4), ("(-kL)", 3), ("(1+u9)", 4), ("(1+u17)", 5)]:
             default = Hy.parse(text)
             explicit = Hy.parse(text, rank=rank)
             self.assertEqual(explicit, default, text)
@@ -3156,8 +3157,8 @@ class TestParseRank(unittest.TestCase):
     def test_round_trip_includes_a_value_with_only_j_in_every_signature(self):
         for sg in [s for s in SIGNATURES_UP_TO_RANK_3 + SIGNATURES_RANK_4 if len(s) >= 2]:
             x = self._unit_vector(len(sg), 2, signs=sg)       # only j is nonzero
-            # Up to rank 3 the second unit is written j, and from rank 4 up e2
-            self.assertEqual(str(x), "(3/2j)" if len(sg) <= 3 else "(3/2e2)")
+            # Up to rank 3 the second unit is written j, and from rank 4 up u2
+            self.assertEqual(str(x), "(3/2j)" if len(sg) <= 3 else "(3/2u2)")
             self.assertEqual(Hy.parse(str(x), rank=len(sg), signs=sg), x)
 
     def test_rank_with_signs(self):
@@ -3177,13 +3178,13 @@ class TestParseRank(unittest.TestCase):
 
     def test_units_that_do_not_exist_at_the_rank_are_rejected(self):
         for text, rank in [("(1+2k)", 1), ("(i)", 1), ("(1+i+j)", 1), ("(L)", 2),
-                           ("(iL)", 2), ("(1+kL)", 3 - 1), ("(e1)", 3), ("(e4)", 2),
-                           ("(i)", 4), ("(j)", 4), ("(L)", 4), ("(e0)", 4), ("(e16)", 4),
-                           ("(e8)", 3)]:
+                           ("(iL)", 2), ("(1+kL)", 3 - 1), ("(u1)", 3), ("(u4)", 2),
+                           ("(i)", 4), ("(j)", 4), ("(L)", 4), ("(u0)", 4), ("(u16)", 4),
+                           ("(u8)", 3)]:
             with self.assertRaises(ValueError, msg=(text, rank)):
                 Hy.parse(text, rank=rank)
         # ... but the last unit of the rank is fine
-        self.assertEqual(Hy.parse("(e15)", rank=4).to_array()[15], 1)
+        self.assertEqual(Hy.parse("(u15)", rank=4).to_array()[15], 1)
         self.assertEqual(Hy.parse("(kL)", rank=3).to_array()[7], 1)
 
     def test_text_that_cannot_be_parsed_is_still_rejected_with_a_rank(self):
@@ -3217,13 +3218,13 @@ class TestParseRank(unittest.TestCase):
         self.assertEqual(Hy.parse("(j)", signs=(-1, -1)).rank, 2)
         self.assertEqual(Hy.parse("(j)", signs=(-1,)), Hy.parse("(j)"))   # rank 1
         self.assertEqual(Hy.parse("(j)", signs=(-1, -1, -1)).rank, 3)
-        self.assertEqual(Hy.parse("(e3)", signs=(-1,) * 5).rank, 5)
+        self.assertEqual(Hy.parse("(u3)", signs=(-1,) * 5).rank, 5)
         self.assertEqual(Hy.parse("(1+2j)", signs="split-quaternion").to_array(),
                          [1, 0, 2, 0])
         self.assertEqual(Hy.parse("7", signs=(2, 3)).to_array(), [7, 0, 0, 0])
 
     def test_signs_alone_and_rank_with_signs_agree(self):
-        for text, sg in [("(j)", (-1, 1)), ("(1+2j)", (3, -1, 2)), ("(e3)", (1,) * 4),
+        for text, sg in [("(j)", (-1, 1)), ("(1+2j)", (3, -1, 2)), ("(u3)", (1,) * 4),
                          ("(1+2i+3j+4k)", (-1, -1)), ("(5/2-16/5j)", (Fraction(1, 2),))]:
             self.assertEqual(Hy.parse(text, signs=sg),
                              Hy.parse(text, rank=len(sg), signs=sg), (text, sg))
@@ -3244,7 +3245,7 @@ class TestParseRank(unittest.TestCase):
 
     def test_signs_alone_whose_text_has_units_the_rank_lacks(self):
         for text, sg in [("(kL)", (-1, -1)), ("(1+iL)", (-1,) * 4), ("(i)", (-1,)),
-                         ("(L)", (-1,) * 5), ("(e16)", (-1,) * 4), ("(1+2k)", (1,))]:
+                         ("(L)", (-1,) * 5), ("(u16)", (-1,) * 4), ("(1+2k)", (1,))]:
             with self.assertRaises(ValueError, msg=(text, sg)):
                 Hy.parse(text, signs=sg)
 
@@ -3264,7 +3265,7 @@ class TestParseRank(unittest.TestCase):
         self.assertEqual(Hy.parse("(1+2j)").rank, 1)
         self.assertEqual(Hy.parse("(1+2k)").rank, 2)
         self.assertEqual(Hy.parse("(1+iL)").signs, (-1, -1, -1))
-        self.assertEqual(Hy.parse("(e9)").rank, 4)
+        self.assertEqual(Hy.parse("(u9)").rank, 4)
 
     def test_arithmetic_with_text_operands_is_unchanged(self):
         # Operand coercion reads text in the other operand's algebra by its own
@@ -3810,6 +3811,55 @@ def _rank_of(rows):
 
 def main():
     unittest.main()
+
+
+class TestUnitLabelsFromRank4(unittest.TestCase):
+    """Units from rank 4 up are u1, u2, ...; the old e1, e2, ... are gone, so
+    that 'e' is never mistaken for an exponent ('1e3' is not 1000)."""
+
+    def test_str_and_parse_round_trip_at_ranks_4_and_5(self):
+        rng = random.Random(21)
+        for rank in (4, 5):
+            for _ in range(30):
+                x = Hy.from_array([Fraction(rng.randint(-9, 9), rng.randint(1, 4))
+                                   for _ in range(2 ** rank)])
+                with self.subTest(rank=rank, x=x):
+                    self.assertNotIn('e', str(x))
+                    self.assertEqual(Hy.parse(str(x), rank=rank), x)
+                    self.assertEqual(Hy.parse(str(x)), x)
+
+    def test_labels_and_rank_inferred_from_the_largest_unit(self):
+        self.assertEqual(Hy.parse('u15').rank, 4)
+        self.assertEqual(Hy.parse('u16').rank, 5)
+        self.assertEqual(str(Hy.parse('1+2u3', rank=4)), '(1+2u3)')
+        self.assertEqual(Hy.parse('5/2u5').to_array()[5], Fraction(5, 2))
+        self.assertEqual(Hy.parse('1u3'), Hy.parse('u3'))
+
+    def test_latex_subscripts(self):
+        self.assertIn('u_{15}', Hy.parse('u1-2u15').latex())
+        self.assertNotIn('e_{', Hy.parse('u1-2u15').latex())
+
+    def test_e_labels_are_no_longer_accepted(self):
+        for text in ('e1', 'e3', '1+e5', '1e3', '2e15', '1.5e3', '1e-3'):
+            for kw in ({}, {'rank': 4}, {'signs': (-1,) * 4}):
+                with self.subTest(text=text, kw=kw):
+                    with self.assertRaises(ValueError):
+                        Hy.parse(text, **kw)
+
+    def test_unit_option_rejects_u(self):
+        with self.assertRaises(ValueError):
+            Hy.parse('1+u1', unit='i')
+
+    def test_u_is_not_a_unit_of_lower_ranks(self):
+        for rank in (1, 2, 3):
+            with self.subTest(rank=rank):
+                with self.assertRaises(ValueError):
+                    Hy.parse('u1', rank=rank)
+
+    def test_text_operand_with_u_labels(self):
+        x = Hy.parse('1+u3', rank=4)
+        self.assertEqual(x + 'u3', Hy.parse('1+2u3', rank=4))
+        self.assertEqual((Hy(1, 2) + 'u3').rank, 4)
 
 
 class TestPickleAndCopy(unittest.TestCase):

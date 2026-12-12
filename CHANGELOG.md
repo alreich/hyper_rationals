@@ -8,6 +8,14 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Removed support for Python 3.9
+- **Breaking:** the imaginary units of rank 4 and up (sedenions, ...) are now
+  written `u1, u2, ..., u15, ...` instead of `e1, e2, ..., e15, ...`, in `str()`,
+  `repr`-style text, `Hy.parse` and `.latex()` (`u_{15}`), and the old `e<n>`
+  labels are no longer accepted when reading text.  `e` looked like an exponent,
+  and text such as `1e3` was read as `1*e3` rather than 1000.  Text with an
+  `e` now raises `ValueError` in `Hy.parse` (`1e3`, `1.5e3`, `e5`, ...); to
+  update stored text, replace `e<n>` by `u<n>` (ranks 1 to 3 are unchanged).
+  The notebooks and the README use the new labels
 - Text operands in arithmetic and comparison are now read at the rank of the
   other operand (and in its algebra), so `'j'` is the quaternion `j` when the
   other operand is a quaternion: `Hy.parse('j', rank=2) + 'j'` is `(2j)`, where

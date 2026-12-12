@@ -178,7 +178,7 @@ recursive Cayley-Dickson formulas, using exact `fractions.Fraction`
 arithmetic throughout -- no floating-point rounding.
 
 Basis labels in `str()`, `Hy.parse()`, and `.latex()` are `j` (rank 1),
-`i, j, k` (rank 2), `i, j, k, L, iL, jL, kL` (rank 3), and `e1, e2, ...`
+`i, j, k` (rank 2), `i, j, k, L, iL, jL, kL` (rank 3), and `u1, u2, ...`
 from rank 4 (sedenions) up.
 
 ## More Features
