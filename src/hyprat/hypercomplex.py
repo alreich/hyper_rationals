@@ -816,9 +816,10 @@ class Hy:
 
         The text must have the shape that ``str`` produces, without the
         outer parentheses being required.  White space is allowed at the
-        ends, just inside the outer parentheses and around ``+``, ``-`` and
-        ``/``, but not inside a number or between a coefficient and its unit,
-        and every sign must be followed by a number or a unit::
+        ends, just inside the outer parentheses and around ``+`` and ``-``,
+        but not inside a number (so not around ``/``) or between a coefficient
+        and its unit, and every sign must be followed by a number or a unit,
+        as in ``Hu.parse``::
 
             >>> Hy.parse('( 1 + 2j )')
             Hy('1', '2')
@@ -2324,16 +2325,17 @@ def _parse(s: str, signs=None, pad: bool = False, unit=None, rank=None) -> Hy:
     s = s.strip()
     if s.startswith("(") and s.endswith(")"):
         s = s[1:-1].strip(" ")
-    # Spaces are fine around + - and /, and nowhere else: not inside a number
-    # and not between a coefficient and its unit, where deleting them would
-    # silently turn '1 2' into 12.
-    s = re.sub(r" *([+/-]) *", r"\1", s)
+    # Spaces are fine around + and -, and nowhere else: not inside a number
+    # (so not around /), and not between a coefficient and its unit, where
+    # deleting them would silently turn '1 2' into 12.  Hu.parse has the
+    # same rule.
+    s = re.sub(r" *([+-]) *", r"\1", s)
     if s == "":
         raise ValueError("cannot parse an empty hypercomplex expression")
     if re.search(r"\s", s):
         raise ValueError(
             f"cannot parse {original!r}: white space is only allowed at the "
-            "ends, just inside the outer parentheses, and around +, - and /"
+            "ends, just inside the outer parentheses, and around + and -"
         )
 
     if rank is not None or (signs is not None and not pad):

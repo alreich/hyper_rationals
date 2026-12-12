@@ -3813,11 +3813,11 @@ class TestParseStrict(unittest.TestCase):
     """Hy.parse is strict about white space and signs.
 
     White space is allowed only at the ends, just inside the outer
-    parentheses, and around + - and /.  Every sign must be followed by a number
-    or a unit.  Everything else used to be accepted silently ('1 2' was 12).
+    parentheses, and around + and - (the rule of Hu.parse).  Every sign must
+    be followed by a number or a unit.  Everything else used to be accepted silently ('1 2' was 12).
     """
 
-    BAD_SPACING = ['1 2', '1 2j', '3 j', 'k L', '1+2 i+3 j', '1 2/3',
+    BAD_SPACING = ['1 / 2', '1/ 2', '1 /2', '1 / 2 + j', '1 2', '1 2j', '3 j', 'k L', '1+2 i+3 j', '1 2/3',
                    '1\t+2j', '( 1 2 )', '1+2j 3']
     BAD_SIGNS = ['1+', '1-', '+', '-', '--1', '++1', '1++2j', '1+-2j', '1-+2j',
                  '1+2j+', '(1+)', '( - )']
@@ -3825,8 +3825,8 @@ class TestParseStrict(unittest.TestCase):
     GOOD = [('1+2j', ('1', '2')), ('1 + 2j', ('1', '2')),
             (' (1 + 2j) ', ('1', '2')), ('( 1+2j )', ('1', '2')),
             ('1 - j', ('1', '-1')), ('- 1', ('-1',)), ('-j', ('0', '-1')),
-            ('+1+j', ('1', '1')), ('1 / 2 + j', ('1/2', '1')),
-            ('1/ 2', ('1/2',)), ('1 /2', ('1/2',)), ('(  1 )', ('1',)),
+            ('+1+j', ('1', '1')), ('1/2 + j', ('1/2', '1')),
+            ('3/4 - 1/2j', ('3/4', '-1/2')), ('(  1 )', ('1',)),
             ('1.5+2.25j', ('3/2', '9/4'))]
 
     def test_malformed_text_is_rejected(self):
@@ -3878,7 +3878,7 @@ class TestParseStrict(unittest.TestCase):
                     [Fraction(rng.randint(-9, 9), rng.choice([1, 2, 3]))
                      for _ in range(2 ** rank)])
                 text = str(x)
-                spaced = re.sub(r'([+/-])', r' \1 ', text)
+                spaced = re.sub(r'([+-])', r' \1 ', text)
                 spaced = '  ( ' + spaced[1:-1].strip() + ' )  ' \
                     if spaced.startswith('(') else '  ' + spaced + '  '
                 with self.subTest(text=text, spaced=spaced):
