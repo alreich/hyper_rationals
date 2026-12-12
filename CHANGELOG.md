@@ -48,6 +48,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Documented that `Hy.parse('5/0')` (and `Hy('5/0')`, `Hy(1, '5/0')` and text
+  operands) raises `ZeroDivisionError`, as `fractions.Fraction('5/0')` does, rather
+  than `ValueError`; `Hu.parse` raises `ValueError`.  Behavior is unchanged
+
 - `Hy` values can now be pickled and unpickled, copied and deep-copied: `pickle.loads(pickle.dumps(x))`, `copy.copy(x)` and `copy.deepcopy(x)` raised
   `AttributeError` (`Hy instances are immutable`) because the default protocol sets attributes
 

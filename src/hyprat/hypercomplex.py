@@ -865,6 +865,16 @@ class Hy:
             >>> Hy.parse('(2-3i)')
             Hy(Hy('2', '-3'), Hy('0', '0'))
 
+        A fraction whose denominator is zero, such as ``'5/0'``, raises
+        ``ZeroDivisionError`` (as ``fractions.Fraction('5/0')`` does), not
+        ``ValueError``; this holds for ``Hy('5/0')`` and for text operands
+        too, so callers that validate input with ``except ValueError`` should
+        catch both.  (``Hu.parse`` reports it as a ``ValueError``.)
+
+            >>> Hy.parse('5/0')  # doctest: +IGNORE_EXCEPTION_DETAIL
+            Traceback (most recent call last):
+                ...
+            ZeroDivisionError: Fraction(5, 0)
         """
         return _parse(s, signs=signs, unit=unit, rank=rank)
 

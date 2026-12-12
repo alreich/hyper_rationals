@@ -35,6 +35,7 @@ Organization:
                               reading text at a given rank, so that str/parse
                               round trips for every value (the quaternion j
                               prints as '(j)')
+    TestZeroDenominatorText - '5/0' raises ZeroDivisionError (documented)
     TestUnitLabelsFromRank4 - units u1, u2, ... from rank 4 up; e labels removed
     TestPickleAndCopy       - pickle / copy / deepcopy round trips, all ranks
     TestTextOperandRank     - text operands are read at the other operand's rank
@@ -3811,6 +3812,24 @@ def _rank_of(rows):
 
 def main():
     unittest.main()
+
+
+class TestZeroDenominatorText(unittest.TestCase):
+    """Text with a zero denominator raises ZeroDivisionError (documented in
+    Hy.parse), as fractions.Fraction does; Hu.parse says ValueError."""
+
+    def test_hy_raises_zero_division_error(self):
+        for call in (lambda: Hy.parse('5/0'), lambda: Hy('5/0'),
+                     lambda: Hy(1, '5/0'), lambda: Hy(1, 2) + '5/0',
+                     lambda: Hy.parse('1+2/0j')):
+            with self.subTest():
+                with self.assertRaises(ZeroDivisionError):
+                    call()
+
+    def test_hurwitz_parse_raises_value_error(self):
+        from hyprat import Hu
+        with self.assertRaises(ValueError):
+            Hu.parse('5/0')
 
 
 class TestUnitLabelsFromRank4(unittest.TestCase):
