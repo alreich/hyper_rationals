@@ -13,7 +13,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `repr`-style text, `Hy.parse` and `.latex()` (`u_{15}`), and the old `e<n>`
   labels are no longer accepted when reading text.  `e` looked like an exponent,
   and text such as `1e3` was read as `1*e3` rather than 1000.  Text with an
-  `e` now raises `ValueError` in `Hy.parse` (`1e3`, `1.5e3`, `e5`, ...); to
+  `e<n>` label now raises `ValueError` in `Hy.parse` (`e5`, `1+e3`, ...); to
   update stored text, replace `e<n>` by `u<n>` (ranks 1 to 3 are unchanged).
   The notebooks and the README use the new labels
 - Text operands in arithmetic and comparison are now read at the rank of the
@@ -56,6 +56,14 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `AttributeError` (`Hy instances are immutable`) because the default protocol sets attributes
 
 ### Added
+
+- `Hy.parse` accepts exponent notation in coefficients, as `Hy('1e3')` and
+  text operands (`x + '1e3'`) already did through `Fraction`: `'1e3'` is 1000,
+  `'1.5E-3'` is 3/2000 and `'2e+1j'` is `20j`.  An exponent is `e` or `E`, an
+  optional sign and digits after an integer or a decimal, with no white space in
+  it (`'1e - 3'` is an error), and it is not available for fractions
+  (`'1/2e3'` is an error).  `Hy.parse`, `Hy(...)` and text operands now agree.
+  Numbers that `Hy.parse` accepted before are read as before
 
 - `Hy.parse(..., rank=)` (also `Hy.from_string`), and `signs=` now fixes the rank
   of the text: `Hy.parse(str(x), signs=x.signs) == x` and

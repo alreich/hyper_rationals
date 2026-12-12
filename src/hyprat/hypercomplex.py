@@ -852,6 +852,18 @@ class Hy:
         so ``'1 2'`` is not 12, and ``'3 j'``, ``'1+'`` and ``'1++2j'`` are
         errors too.
 
+        A coefficient is a fraction (``'3/4'``) or a decimal or integer, which
+        may have an exponent (``'1e3'``, ``'1.5E-3'``, ``'2e+1j'``), as in
+        Python source text; the sign of an exponent is part of the number, so
+        ``'1e-3'`` is a thousandth, and no white space is allowed inside it::
+
+            >>> Hy.parse('1.5e-3+2e1j')
+            Hy('3/2000', '20')
+            >>> Hy.parse('1e - 3')  # doctest: +IGNORE_EXCEPTION_DETAIL
+            Traceback (most recent call last):
+                ...
+            ValueError: cannot parse '1e - 3': ...
+
         Everything that ``gint``'s ``Zi`` and ``Qi`` print is accepted
         as-is -- ``'(2-3j)'``, ``'7j'``, ``'5'``, ``'(1/2-3/5j)'`` -- with
         one exception: a ``Zi``/``Qi`` whose unit symbol has been set to
@@ -2352,8 +2364,11 @@ def _format_terms_latex(coeffs, labels, vinculum: str) -> str:
 # Parsing
 # ============================================================================
 
+# A coefficient is a fraction ('3/4'), or a decimal or integer with an optional
+# exponent ('2', '2.5', '1e3', '1.5E-3'); the exponent's sign belongs to the
+# number, not to the term.
 _TERM_RE = re.compile(
-    r"^([+-]?)(\d+/\d+|\d+\.\d+|\d+)?(iL|jL|kL|i|j|k|L|u\d+)?$"
+    r"^([+-]?)(\d+/\d+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)?(iL|jL|kL|i|j|k|L|u\d+)?$"
 )
 
 
@@ -2365,8 +2380,9 @@ def _parse(s: str, signs=None, pad: bool = False, unit=None, rank=None) -> Hy:
     # Spaces are fine around + and -, and nowhere else: not inside a number
     # (so not around /), and not between a coefficient and its unit, where
     # deleting them would silently turn '1 2' into 12.  Hu.parse has the
-    # same rule.
-    s = re.sub(r" *([+-]) *", r"\1", s)
+    # same rule.  (Not next to the sign of an exponent, as in '1e - 3', where
+    # closing up the gap would make a number of it.)
+    s = re.sub(r"(?<!\d[eE]) *([+-]) *", r"\1", s)
     if s == "":
         raise ValueError("cannot parse an empty hypercomplex expression")
     if re.search(r"\s", s):
@@ -2400,7 +2416,8 @@ def _parse(s: str, signs=None, pad: bool = False, unit=None, rank=None) -> Hy:
             )
         s = s.replace(unit, "j")
 
-    tokens = re.findall(r"[+-]?[^+-]+", s)
+    # Terms are separated by signs, except the sign of an exponent ('1e-3').
+    tokens = re.findall(r"[+-]?(?:[^+-]|(?<=\d[eE])[+-])+", s)
     if "".join(tokens) != s:
         # findall silently skips a sign that nothing follows (as in '1+') and
         # all but the last of several signs in a row (as in '1++2j')

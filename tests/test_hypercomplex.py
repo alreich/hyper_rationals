@@ -35,6 +35,7 @@ Organization:
                               reading text at a given rank, so that str/parse
                               round trips for every value (the quaternion j
                               prints as '(j)')
+    TestExponentNotation    - 1e3, 1.5E-3, 2e+1j: exponents in coefficients
     TestZeroDenominatorText - '5/0' raises ZeroDivisionError (documented)
     TestUnitLabelsFromRank4 - units u1, u2, ... from rank 4 up; e labels removed
     TestPickleAndCopy       - pickle / copy / deepcopy round trips, all ranks
@@ -3814,6 +3815,57 @@ def main():
     unittest.main()
 
 
+class TestExponentNotation(unittest.TestCase):
+    """Coefficients may have an exponent: '1e3' is 1000, like Python's own
+    number syntax and like Hy('1e3') and text operands always were."""
+
+    GOOD = [('1e3', ('1000',)), ('1E3', ('1000',)), ('1e+3', ('1000',)),
+            ('1.5e-3', ('3/2000',)), ('3e0', ('3',)), ('1e3j', ('0', '1000')),
+            ('2.5e-1+1e2j', ('1/4', '100')), ('1e3-2e-3j', ('1000', '-1/500')),
+            ('- 1e3', ('-1000',)), ('1 + 1e3j', ('1', '1000')),
+            ('( 1e-3 )', ('1/1000',)), ('1/2+1e1j', ('1/2', '10')),
+            ('-1e-3j', ('0', '-1/1000'))]
+    BAD = ['1e', 'e3', '1e+', '1e-', '1e - 3', '1e- 3', '1e -3', '1 e3', '1e 3',
+           '1e3e3', '1e3.5', '1.e3', '.5e3', '1e3 j', '1e--3', '1/2e3', '1e3/2',
+           '1e3 + ', '1e-3-', '1+e3', '1e+-3']
+
+    def test_exponents_are_numbers(self):
+        for text, coords in self.GOOD:
+            with self.subTest(text=text):
+                self.assertEqual(Hy.parse(text), Hy(*coords))
+
+    def test_malformed_exponents_are_rejected(self):
+        for text in self.BAD:
+            for kw in ({}, {'rank': 2}, {'signs': (-1, -1)}, {'unit': 'j'}):
+                with self.subTest(text=text, kw=kw):
+                    with self.assertRaises(ValueError):
+                        Hy.parse(text, **kw)
+
+    def test_with_units_of_every_rank_and_with_rank_and_signs(self):
+        self.assertEqual(Hy.parse('1.5e3u3', rank=4).to_array()[3], 1500)
+        self.assertEqual(Hy.parse('1e1k', rank=2).to_array()[3], 10)
+        self.assertEqual(Hy.parse('1e-1i', signs=(1, -1)).to_array()[1], Fraction(1, 10))
+        self.assertEqual(Hy.parse('2e1', unit='i'), Hy(20, 0))
+
+    def test_agrees_with_the_constructor_and_text_operands(self):
+        for text in ('1e3', '1.5e-3', '2E2', '1e+1'):
+            with self.subTest(text=text):
+                self.assertEqual(Hy.parse(text), Hy(text))
+                self.assertEqual(Hy(1, 2) + text, Hy(1, 2) + Hy.parse(text))
+        self.assertEqual(Hy(1, 2) + '1e-1j', Hy(1, Fraction(21, 10)))
+
+    def test_str_never_prints_an_exponent(self):
+        x = Hy.parse('1e20+1e-20j')
+        self.assertNotIn('e', str(x).replace('(', ''))
+        self.assertEqual(Hy.parse(str(x)), x)
+
+    def test_numbers_without_exponents_are_unchanged(self):
+        for text, coords in [('1.5+2.25j', ('3/2', '9/4')), ('3/4-1/2j', ('3/4', '-1/2')),
+                             ('1-2j', ('1', '-2')), ('+1+j', ('1', '1'))]:
+            with self.subTest(text=text):
+                self.assertEqual(Hy.parse(text), Hy(*coords))
+
+
 class TestZeroDenominatorText(unittest.TestCase):
     """Text with a zero denominator raises ZeroDivisionError (documented in
     Hy.parse), as fractions.Fraction does; Hu.parse says ValueError."""
@@ -3859,7 +3911,7 @@ class TestUnitLabelsFromRank4(unittest.TestCase):
         self.assertNotIn('e_{', Hy.parse('u1-2u15').latex())
 
     def test_e_labels_are_no_longer_accepted(self):
-        for text in ('e1', 'e3', '1+e5', '1e3', '2e15', '1.5e3', '1e-3'):
+        for text in ('e1', 'e3', '1+e5', 'e15', '2+e1j', '1+e', 'e'):
             for kw in ({}, {'rank': 4}, {'signs': (-1,) * 4}):
                 with self.subTest(text=text, kw=kw):
                     with self.assertRaises(ValueError):
