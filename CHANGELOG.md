@@ -8,6 +8,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Removed support for Python 3.9
+- `Hy.parse(text, signs=...)` with more signs than the rank the text implies is no
+  longer an error: the number of signs is the rank, and the text is read at that
+  rank, so `Hy.parse('1+2j', signs=(-1, 1))` is now the quaternion `1+2j` (it
+  raised `ValueError`).  A `signs=` that is too short for the text still raises
+  `ValueError`, and so do all calls that worked before: their result is unchanged
 - Reorganized the Jupyter notebooks for Read the Docs into three notebooks:
   `classic_hy`, `split_hy_and_interop` and `hurwitz_and_examples`
 - `notebooks/hurwitz_and_examples.ipynb`: the two cryptography examples were
@@ -17,6 +22,20 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Hy.parse(..., rank=)` (also `Hy.from_string`), and `signs=` now fixes the rank
+  of the text: `Hy.parse(str(x), signs=x.signs) == x` and
+  `Hy.parse(str(x), rank=x.rank, signs=x.signs) == x` hold for every `x`.  The
+  text printed for a `Hy` does not always determine its rank: `j` is the only
+  unit at rank 1 but the second unit at rank 2 and up, so the quaternion `j`
+  prints as `(j)`, which `Hy.parse` reads (as before, with neither `signs=` nor
+  `rank=`) as the complex unit.  With `rank=`, or with `signs=` whose length is
+  the rank, as for `Hy.units`, `Hy.random` and `Hy.from_array`, the text's units
+  are those of that rank and it is padded with zeros up to it; a unit that does
+  not exist at that rank is a `ValueError`.  If both are given, their lengths
+  must agree.
+  `notebooks/classic_hy.ipynb`: new section "Reading Text at a Given Rank", and
+  the sentence that called `Hy.parse` the exact inverse of `str` now says it
+  has this one caveat.
 - `Hu.from_array()`, `Hu.to_array()` and `Hu.to_int_array()`: conversion to and
   from a flat list of the four coordinates, matching `Hy.from_array()` /
   `Hy.to_array()` (`to_int_array()` is defined for Lipschitz integers only).

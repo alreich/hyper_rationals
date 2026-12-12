@@ -1228,7 +1228,8 @@ String Forms and Parsing
 (``a+bj``), the customary ``a+bi+cj+dk`` for rank 2,
 ``i, j, k, L, iL, jL, kL`` labelled basis units for rank 3
 (“octonions”), and ``e1, e2, ...`` labelled basis units for rank ≥ 4.
-``Hy.parse`` (aliased as ``Hy.from_string``) is the exact inverse.
+``Hy.parse`` (aliased as ``Hy.from_string``) reads that text back, with
+one caveat, which is described in *Reading Text at a Given Rank* below.
 
 .. code:: ipython3
 
@@ -1249,6 +1250,59 @@ String Forms and Parsing
     str  = '(5/2-16/5j)'         repr = Hy('5/2', '-16/5')                   parse(str) == v: True
     str  = '(1+2i+3j+4k)'        repr = Hy(Hy('1', '2'), Hy('3', '4'))       parse(str) == v: True
     str  = '(1+iL)'              repr = Hy(Hy(Hy('1', '0'), Hy('0', '0')), Hy(Hy('0', '1'), Hy('0', '0')))  parse(str) == v: True
+
+
+Reading Text at a Given Rank
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The printed text does not always say which rank a value has. The unit
+``j`` is the *only* unit at rank 1, but the *second* unit at rank 2 and
+above, where ``i``, ``j`` and ``k`` are units 1, 2 and 3. So ``str()``
+writes the quaternion ``j`` as ``(j)``, exactly as it writes the complex
+unit, and by default ``Hy.parse`` reads ``(j)`` as the rank 1 value:
+
+.. code:: ipython3
+
+    >>> q_j = Hy.units(2)['j']                    # the quaternion j
+    >>> print(str(q_j))
+    >>> print(Hy.parse(str(q_j)) == q_j)             # the complex unit was read, not q_j
+
+
+.. parsed-literal::
+
+    (j)
+    False
+
+
+Pass ``rank=`` to say which rank the text is meant for. Its units are
+then the units of that rank, and the value is padded with zeros up to
+it. A unit that does not exist at that rank is an error. ``signs=``
+fixes the rank too (its length is the rank), as it does for
+``Hy.units()`` and ``Hy.from_array()``, so ``rank=`` is only needed when
+``signs=`` is not given; if both are given, their lengths must agree.
+``Hy.parse(str(x), signs=x.signs) == x`` holds for every ``x``.
+
+.. code:: ipython3
+
+    >>> print(Hy.parse(str(q_j), rank=2) == q_j)
+    >>> print(Hy.parse(str(q_j), signs=(-1, -1)) == q_j)     # signs= fixes the rank too
+    >>> x = Hy.parse('(1+2j)', rank=2)                      # the quaternion 1 + 2j
+    >>> print(x.rank, x.to_array(as_str=True))
+    >>> y = Hy.parse('(1+2j)', signs=(-1, 1, -1))           # rank 3, from the length of signs
+    >>> print(y.rank, y.to_array(as_str=True))
+    >>> try:
+    ...     Hy.parse('(1+2k)', rank=1)                      # k is not a unit at rank 1
+    ... except ValueError as err:
+    ...     print(err)
+
+
+.. parsed-literal::
+
+    True
+    True
+    2 ['1', '0', '2', '0']
+    3 ['1', '0', '2', '0', '0', '0', '0', '0']
+    unit(s) ['k'] in '1+2k' are not units of a rank 1 value, whose units are j
 
 
 Units

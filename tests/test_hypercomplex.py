@@ -31,6 +31,10 @@ Organization:
     TestParsing             - Hy.parse / Hy.from_string, ranks 1-4, errors
     TestParseUnit           - Hy.parse(..., unit='i'/'j'): reading the text
                               printed by gint's Zi/Qi (either unit symbol)
+    TestParseRank           - Hy.parse(..., rank=) and signs= implying the rank:
+                              reading text at a given rank, so that str/parse
+                              round trips for every value (the quaternion j
+                              prints as '(j)')
     TestIsGaussian          - .is_gaussian() across ranks and signatures
     TestIsLipschitzHurwitz  - .is_lipschitz() / .is_hurwitz() across ranks,
                               signatures and half-integer coordinates
@@ -2603,11 +2607,21 @@ class TestSignatureParsing(unittest.TestCase):
         self.assertEqual(y.signs, (3,))
         self.assertEqual(Hy.from_string('1+2j', signs=Hy.SPLIT_COMPLEX).signs, (1,))
 
-    def test_parse_signs_length_must_match_rank_of_text(self):
-        with self.assertRaises(ValueError):
-            Hy.parse('1+2j', signs=(-1, 1))
+    def test_parse_signs_may_not_be_shorter_than_the_rank_of_text(self):
         with self.assertRaises(ValueError):
             Hy.parse('1+2i+3j+4k', signs=(1,))
+        with self.assertRaises(ValueError):
+            Hy.parse('(1+iL)', signs=(-1, -1))
+
+    def test_parse_signs_longer_than_the_text_imply_the_rank(self):
+        # signs= fixes the rank (as for Hy.units/random/from_array), and a
+        # text that needs fewer units is padded; it used to be an error
+        x = Hy.parse('1+2j', signs=(-1, 1))
+        self.assertEqual(x.rank, 2)
+        self.assertEqual(x.signs, (-1, 1))
+        self.assertEqual(x.to_array(), [1, 0, 2, 0])
+        self.assertEqual(Hy.parse('1+2j', signs=(-1, 1)),
+                         Hy.parse('1+2j', rank=2, signs=(-1, 1)))
 
     def test_str_parse_round_trip_with_matching_signs(self):
         for n, sg in enumerate(SIGNATURES_UP_TO_RANK_3 + SIGNATURES_RANK_4):
@@ -3054,6 +3068,209 @@ class TestParseUnit(unittest.TestCase):
 
     def test_from_string_alias_accepts_unit(self):
         self.assertEqual(Hy.from_string("2-3i", unit="i"), Hy(2, -3))
+
+
+class TestParseRank(unittest.TestCase):
+    """Hy.parse(..., rank=): the label j is the first unit at rank 1 but the
+    second at rank 2 and up, so the text '(j)' alone does not say which
+    value it means."""
+
+    @staticmethod
+    def _unit_vector(rank, index, scale=Fraction(3, 2), signs=None):
+        coords = [0] * 2 ** rank
+        coords[index] = scale
+        return Hy.from_array(coords, signs=signs)
+
+    def test_the_quaternion_j_round_trips_with_rank(self):
+        j = Hy.units(2)["j"]
+        self.assertEqual(str(j), "(j)")
+        self.assertEqual(Hy.parse("(j)", rank=2), j)
+        self.assertEqual(Hy.parse("(j)", rank=2).rank, 2)
+
+    def test_the_ambiguity_without_rank_is_unchanged(self):
+        # Without rank=, j alone still means the rank 1 unit (the first unit)
+        j = Hy.units(2)["j"]
+        i = Hy.units(2)["i"]
+        self.assertEqual(Hy.parse("(j)").rank, 1)
+        self.assertNotEqual(Hy.parse("(j)"), j)
+        self.assertEqual(Hy.parse("(j)"), i)          # the first unit of the tower
+        self.assertEqual(Hy.parse("(1+2j)"), Hy(1, 2))
+        self.assertEqual(Hy.parse("(j)", rank=1), Hy.parse("(j)"))
+
+    def test_rank_pads_text_with_fewer_units(self):
+        x = Hy.parse("(1+2j)", rank=2)
+        self.assertEqual(x.rank, 2)
+        self.assertEqual(x.to_array(), [1, 0, 2, 0])
+        y = Hy.parse("(1+2j)", rank=3)
+        self.assertEqual(y.rank, 3)
+        self.assertEqual(y.to_array(), [1, 0, 2, 0, 0, 0, 0, 0])
+        self.assertEqual(Hy.parse("(e3)", rank=5).rank, 5)
+        self.assertEqual(Hy.parse("(e3)", rank=5).to_array()[3], 1)
+        self.assertEqual(Hy.parse("5", rank=4).to_array(), [5] + [0] * 15)
+        self.assertEqual(Hy.parse("0", rank=3), 0)
+        self.assertEqual(Hy.parse("0", rank=3).rank, 3)
+
+    def test_rank_agrees_with_the_default_when_the_text_fixes_the_rank(self):
+        for text, rank in [("(2-3i)", 2), ("(1+2i+3j+4k)", 2), ("(1+iL)", 3),
+                           ("(5/2+e4)", 4), ("(-kL)", 3), ("(1+e9)", 4), ("(1+e17)", 5)]:
+            default = Hy.parse(text)
+            explicit = Hy.parse(text, rank=rank)
+            self.assertEqual(explicit, default, text)
+            self.assertEqual(explicit.rank, rank, text)
+            self.assertEqual(default.rank, rank, text)
+
+    def test_every_unit_round_trips_at_every_rank(self):
+        for rank in range(1, 6):
+            for index in range(2 ** rank):
+                x = self._unit_vector(rank, index)
+                y = Hy.parse(str(x), rank=rank)
+                self.assertEqual(y, x, (rank, index))
+                self.assertEqual(y.rank, rank)
+                self.assertEqual(y.to_array(), x.to_array())
+
+    def test_str_parse_round_trip_with_rank_and_signs(self):
+        # Random and sparse values, in every signature up to rank 4
+        for n, sg in enumerate(SIGNATURES_UP_TO_RANK_3 + SIGNATURES_RANK_4):
+            rng = random.Random(7000 + n)
+            rank = len(sg)
+            values = [rand_signed(sg, rng), Hy.from_array([0] * 2 ** rank, signs=sg)]
+            for _ in range(10):
+                coords = [0] * 2 ** rank
+                for _k in range(rng.randint(1, 3)):
+                    coords[rng.randrange(2 ** rank)] = Fraction(rng.randint(-9, 9),
+                                                                 rng.randint(1, 5))
+                values.append(Hy.from_array(coords, signs=sg))
+            for x in values:
+                y = Hy.parse(str(x), rank=x.rank, signs=x.signs)
+                self.assertEqual(y, x, (sg, str(x)))
+                self.assertEqual(y.rank, rank)
+                self.assertEqual(y.signs, x.signs)
+
+    def test_round_trip_includes_a_value_with_only_j_in_every_signature(self):
+        for sg in [s for s in SIGNATURES_UP_TO_RANK_3 + SIGNATURES_RANK_4 if len(s) >= 2]:
+            x = self._unit_vector(len(sg), 2, signs=sg)       # only j is nonzero
+            # Up to rank 3 the second unit is written j, and from rank 4 up e2
+            self.assertEqual(str(x), "(3/2j)" if len(sg) <= 3 else "(3/2e2)")
+            self.assertEqual(Hy.parse(str(x), rank=len(sg), signs=sg), x)
+
+    def test_rank_with_signs(self):
+        x = Hy.parse("(1+2j)", rank=2, signs=(3, -1))
+        self.assertEqual(x.signs, (3, -1))
+        self.assertEqual(x.to_array(), [1, 0, 2, 0])
+        y = Hy.parse("(1+2j)", rank=2, signs="split-quaternion")
+        self.assertEqual(y.signs, (-1, 1))
+        self.assertEqual(Hy.parse("(1+2j)", rank=1, signs=(3,)).signs, (3,))
+        # The default signature at the given rank is the classical one
+        self.assertEqual(Hy.parse("(j)", rank=3).signs, (-1, -1, -1))
+
+    def test_signs_length_must_equal_rank(self):
+        for rank, signs in [(2, (-1,)), (1, (-1, -1)), (3, (-1, -1)), (2, "split-complex")]:
+            with self.assertRaises(ValueError, msg=(rank, signs)):
+                Hy.parse("(1+2j)", rank=rank, signs=signs)
+
+    def test_units_that_do_not_exist_at_the_rank_are_rejected(self):
+        for text, rank in [("(1+2k)", 1), ("(i)", 1), ("(1+i+j)", 1), ("(L)", 2),
+                           ("(iL)", 2), ("(1+kL)", 3 - 1), ("(e1)", 3), ("(e4)", 2),
+                           ("(i)", 4), ("(j)", 4), ("(L)", 4), ("(e0)", 4), ("(e16)", 4),
+                           ("(e8)", 3)]:
+            with self.assertRaises(ValueError, msg=(text, rank)):
+                Hy.parse(text, rank=rank)
+        # ... but the last unit of the rank is fine
+        self.assertEqual(Hy.parse("(e15)", rank=4).to_array()[15], 1)
+        self.assertEqual(Hy.parse("(kL)", rank=3).to_array()[7], 1)
+
+    def test_text_that_cannot_be_parsed_is_still_rejected_with_a_rank(self):
+        for text in ("", "()", "x", "(1+2m)", "j j", "1+2jj", "i+i2"):
+            with self.assertRaises(ValueError, msg=text):
+                Hy.parse(text)                              # Rejected by default ...
+            with self.assertRaises(ValueError, msg=text):
+                Hy.parse(text, rank=2)                      # ... and with a rank
+
+    # noinspection PyTypeChecker
+    def test_bad_rank_argument(self):
+        for rank in (0, -1, 1.5, "2", True, 2.0):
+            with self.assertRaises(ValueError, msg=rank):
+                Hy.parse("(j)", rank=rank)
+
+    def test_rank_with_unit(self):
+        self.assertEqual(Hy.parse("(2-3i)", unit="i", rank=1), Hy(2, -3))
+        self.assertEqual(Hy.parse("(2-3j)", unit="j", rank=1), Hy(2, -3))
+        for rank in (2, 3):
+            with self.assertRaises(ValueError):
+                Hy.parse("(2-3i)", unit="i", rank=rank)
+            with self.assertRaises(ValueError):
+                Hy.parse("(2-3j)", unit="j", rank=rank)
+
+    def test_from_string_alias_accepts_rank(self):
+        self.assertEqual(Hy.from_string("(j)", rank=2), Hy.units(2)["j"])
+
+    def test_signs_alone_imply_the_rank(self):
+        j = Hy.units(2)["j"]
+        self.assertEqual(Hy.parse("(j)", signs=(-1, -1)), j)
+        self.assertEqual(Hy.parse("(j)", signs=(-1, -1)).rank, 2)
+        self.assertEqual(Hy.parse("(j)", signs=(-1,)), Hy.parse("(j)"))   # rank 1
+        self.assertEqual(Hy.parse("(j)", signs=(-1, -1, -1)).rank, 3)
+        self.assertEqual(Hy.parse("(e3)", signs=(-1,) * 5).rank, 5)
+        self.assertEqual(Hy.parse("(1+2j)", signs="split-quaternion").to_array(),
+                         [1, 0, 2, 0])
+        self.assertEqual(Hy.parse("7", signs=(2, 3)).to_array(), [7, 0, 0, 0])
+
+    def test_signs_alone_and_rank_with_signs_agree(self):
+        for text, sg in [("(j)", (-1, 1)), ("(1+2j)", (3, -1, 2)), ("(e3)", (1,) * 4),
+                         ("(1+2i+3j+4k)", (-1, -1)), ("(5/2-16/5j)", (Fraction(1, 2),))]:
+            self.assertEqual(Hy.parse(text, signs=sg),
+                             Hy.parse(text, rank=len(sg), signs=sg), (text, sg))
+            self.assertEqual(Hy.parse(text, signs=sg).signs,
+                             Hy.parse(text, rank=len(sg), signs=sg).signs)
+
+    def test_signs_alone_round_trip_str_for_every_value(self):
+        for n, sg in enumerate(SIGNATURES_UP_TO_RANK_3 + SIGNATURES_RANK_4):
+            rng = random.Random(9000 + n)
+            rank = len(sg)
+            values = [rand_signed(sg, rng), Hy.from_array([0] * 2 ** rank, signs=sg)]
+            for index in range(2 ** rank):                       # every single unit
+                values.append(self._unit_vector(rank, index, signs=sg))
+            for x in values:
+                y = Hy.parse(str(x), signs=x.signs)              # no rank= needed
+                self.assertEqual(y, x, (sg, str(x)))
+                self.assertEqual((y.rank, y.signs), (x.rank, x.signs))
+
+    def test_signs_alone_whose_text_has_units_the_rank_lacks(self):
+        for text, sg in [("(kL)", (-1, -1)), ("(1+iL)", (-1,) * 4), ("(i)", (-1,)),
+                         ("(L)", (-1,) * 5), ("(e16)", (-1,) * 4), ("(1+2k)", (1,))]:
+            with self.assertRaises(ValueError, msg=(text, sg)):
+                Hy.parse(text, signs=sg)
+
+    # noinspection PyTypeChecker
+    def test_signs_alone_bad_values(self):
+        for sg in ((), "no-such-preset", (0,), (-1, 0)):
+            with self.assertRaises(ValueError, msg=sg):
+                Hy.parse("(1+2j)", signs=sg)
+
+    def test_signs_alone_with_unit(self):
+        self.assertEqual(Hy.parse("(2-3i)", unit="i", signs=(1,)), Hy(2, -3, mu=1))
+        with self.assertRaises(ValueError):
+            Hy.parse("(2-3i)", unit="i", signs=(1, -1))
+
+    def test_without_signs_or_rank_nothing_changed(self):
+        # The default, classical reading is still implied by the text
+        self.assertEqual(Hy.parse("(1+2j)").rank, 1)
+        self.assertEqual(Hy.parse("(1+2k)").rank, 2)
+        self.assertEqual(Hy.parse("(1+iL)").signs, (-1, -1, -1))
+        self.assertEqual(Hy.parse("(e9)").rank, 4)
+
+    def test_arithmetic_with_text_operands_is_unchanged(self):
+        # Operand coercion reads text in the other operand's algebra by its own
+        # (padding) rule, which signs= implying the rank does not touch
+        x = Hy.from_array([1, 2, 3, 4], signs=(-1, 1))
+        self.assertEqual((x + "5").signs, (-1, 1))
+        self.assertEqual((x + "(1+2j)").signs, (-1, 1))
+        self.assertEqual((x + "5").to_array(), [6, 2, 3, 4])
+
+    def test_rank_does_not_change_how_the_constructor_reads_text(self):
+        # Hy('...') takes no rank, and still reads j as the rank 1 unit
+        self.assertEqual(Hy("(1+2j)"), Hy(1, 2))
+        self.assertEqual(Hy("(1+2j)").rank, 1)
 
 
 # ============================================================================

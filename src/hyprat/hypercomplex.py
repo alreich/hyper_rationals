@@ -129,7 +129,10 @@ tower (``i*j == k`` and ``iL == i*L`` hold in every signature) -- so they
 do not change with ``mu``; what changes is what each unit squares to (see
 ``Hy.unit_square``).  ``str()`` is therefore the same in every algebra, and
 text read back with ``Hy.parse`` needs ``signs=`` to say which algebra it
-is in.
+is in.  (``signs=`` also fixes the rank.  That matters for a value such as
+the quaternion ``j``, which ``str`` writes as ``'(j)'``, because without
+``signs=`` or ``rank=`` the ``j`` alone is read as a rank 1 unit;
+``Hy.parse(str(x), signs=x.signs) == x`` always holds.)
 
 With a positive ``mu`` somewhere, the quadratic form ``x * conj(x)``
 (``some_hy.norm_squared()``, also still available as ``norm()``) is
@@ -764,7 +767,7 @@ class Hy:
     # Parsing
     # ---------------------------------------------------------------- #
     @classmethod
-    def parse(cls, s: str, *, signs=None, unit=None) -> "Hy":
+    def parse(cls, s: str, *, signs=None, unit=None, rank=None) -> "Hy":
         """Parse the kind of string produced by ``str(some_hy)`` -- e.g.
         ``'(5/2-16/5j)'``, ``'1+2i+3j+4k'``, ``'1-k+2kL'`` -- into a Hy.
 
@@ -772,11 +775,44 @@ class Hy:
         the result is read in the classical one (every mu equal to -1).
         Pass ``signs=`` (a tuple of nonzero rationals ordered from the
         lowest doubling level to the highest, or a preset name such as
-        ``"split-quaternion"``) to read it in another algebra; its length
-        must equal the rank implied by the text::
+        ``"split-quaternion"``) to read it in another algebra, which also
+        fixes the rank, as it does for ``Hy.units`` and ``Hy.from_array``
+        (see below)::
 
             >>> Hy.parse('1+2j+3k', signs="split-quaternion").signs
             (Fraction(-1, 1), Fraction(1, 1))
+
+        Without ``signs=`` or ``rank=`` the rank is implied by the text:
+        the units ``i`` or ``k`` mean rank 2 or more, ``L``, ``iL``,
+        ``jL``, ``kL`` rank 3 or more, ``e1, e2, ...`` rank 4 or more, and
+        otherwise rank 1.  That is ambiguous for ``j``, which is the one
+        unit at rank 1 but the *second* unit at rank 2 and up.  ``str``
+        writes the quaternion ``j`` as ``'(j)'``, and with neither of the
+        two arguments that text is read back as the complex unit.  Pass
+        ``rank=``, or ``signs=`` (whose length is the rank), to say which
+        rank the text is meant for; its units are then those of that
+        rank, and it is padded with zeros up to it::
+
+            >>> j = Hy.units(2)['j']
+            >>> str(j)
+            '(j)'
+            >>> Hy.parse('(j)') == j                  # read as a complex number
+            False
+            >>> Hy.parse('(j)', rank=2) == j
+            True
+            >>> Hy.parse('(1+2j)', rank=2).rank
+            2
+            >>> Hy.parse('(j)', signs=(-1, -1)) == j
+            True
+
+        ``Hy.parse(str(x), signs=x.signs) == x`` holds for every ``x``,
+        and so does ``Hy.parse(str(x), rank=x.rank, signs=x.signs) == x``.
+        The text may use only units that exist at that rank (so rank 1
+        allows ``j`` only, and rank 4 the ``e`` units only), otherwise
+        ``ValueError`` is raised; in particular, ``signs=`` may not be
+        shorter than the rank the text needs.  If both ``rank=`` and
+        ``signs=`` are given, the length of ``signs`` must equal ``rank``;
+        with ``unit=``, the rank can only be 1.
 
         Everything that ``gint``'s ``Zi`` and ``Qi`` print is accepted
         as-is -- ``'(2-3j)'``, ``'7j'``, ``'5'``, ``'(1/2-3/5j)'`` -- with
@@ -791,7 +827,7 @@ class Hy:
             >>> Hy.parse('(2-3i)')
             Hy(Hy('2', '-3'), Hy('0', '0'))
         """
-        return _parse(s, signs=signs, unit=unit)
+        return _parse(s, signs=signs, unit=unit, rank=rank)
 
     from_string = parse  # convenient alias
 
@@ -2267,13 +2303,25 @@ _TERM_RE = re.compile(
 )
 
 
-def _parse(s: str, signs=None, pad: bool = False, unit=None) -> Hy:
+def _parse(s: str, signs=None, pad: bool = False, unit=None, rank=None) -> Hy:
     s = s.strip()
     if s.startswith("(") and s.endswith(")"):
         s = s[1:-1]
     s = s.replace(" ", "")
     if s == "":
         raise ValueError("cannot parse an empty hypercomplex expression")
+
+    if rank is not None or (signs is not None and not pad):
+        # The rank is given, or else it is the number of signs, as it is for
+        # Hy.units, Hy.random and Hy.from_array.  Validates rank (a positive
+        # int) and, if both are given, that len(signs) == rank.
+        rank, explicit_signs = _resolve_rank_and_signs(rank, signs, min_rank=1)
+        if unit is not None and rank != 1:
+            raise ValueError(
+                f"unit={unit!r} reads the text as a rank 1 value, which "
+                f"cannot be combined with rank {rank} (given by rank= or by "
+                "the length of signs=)"
+            )
 
     if unit is not None:
         # The text uses one imaginary unit only, 'i' or 'j' (as printed by
@@ -2315,6 +2363,24 @@ def _parse(s: str, signs=None, pad: bool = False, unit=None) -> Hy:
             max_e_index = max(max_e_index, int(label[1:]))
         coeff_map[label] = coeff_map.get(label, Fraction(0)) + value
 
+    if rank is not None:
+        # The caller says which rank the text is meant to be read at, so its
+        # units are the units of that rank (the label j, for instance, is the
+        # first unit at rank 1 but the second at rank 2 and above), and a
+        # text that needs fewer units than the rank has is padded with zeros.
+        labels = _basis_labels(rank)
+        unknown = set(coeff_map) - set(labels)
+        if unknown:
+            shown = ", ".join(lbl for lbl in labels[1:9] if lbl)
+            if len(labels) > 9:
+                shown += f", ..., {labels[-1]}"
+            raise ValueError(
+                f"unit(s) {sorted(unknown)} in {s!r} are not units of a "
+                f"rank {rank} value, whose units are {shown}"
+            )
+        coeffs = [coeff_map.get(lbl, Fraction(0)) for lbl in labels]
+        return _unflatten(coeffs, rank, explicit_signs)
+
     if max_e_index > 0:
         # 'e1, e2, ...' labels are only used from rank 4 up (octonions,
         # rank 3, use the 'i/j/k/L/iL/jL/kL' labels instead).
@@ -2343,17 +2409,11 @@ def _parse(s: str, signs=None, pad: bool = False, unit=None) -> Hy:
     if signs is None:
         sg = (_DEFAULT_MU,) * rank
     else:
+        # Only operand coercion (pad=True) gets here with signs: read the
+        # text in the algebra of the other operand, truncating or extending
+        # with the default mu as the text's own rank requires.
         sg = _coerce_signs(signs)
-        if pad:
-            # Internal use (operand coercion): read the text in the algebra
-            # of the other operand, truncating or extending with the
-            # default mu as the text's own rank requires.
-            sg = sg[:rank] + (_DEFAULT_MU,) * (rank - len(sg[:rank]))
-        elif len(sg) != rank:
-            raise ValueError(
-                f"signs has length {len(sg)}, but {s!r} has rank {rank}; "
-                "one mu per doubling level is required"
-            )
+        sg = sg[:rank] + (_DEFAULT_MU,) * (rank - len(sg[:rank]))
 
     coeffs = [coeff_map.get(lbl, Fraction(0)) for lbl in labels]
     return _unflatten(coeffs, rank, sg)
