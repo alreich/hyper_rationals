@@ -35,6 +35,7 @@ Organization:
                               reading text at a given rank, so that str/parse
                               round trips for every value (the quaternion j
                               prints as '(j)')
+    TestPickleAndCopy       - pickle / copy / deepcopy round trips, all ranks
     TestTextOperandRank     - text operands are read at the other operand's rank
     TestParseStrict         - white space and dangling/doubled signs in the text:
                               only the forms that str() can produce, plus the
@@ -3809,6 +3810,51 @@ def _rank_of(rows):
 
 def main():
     unittest.main()
+
+
+class TestPickleAndCopy(unittest.TestCase):
+    """Hy values pickle, copy and deepcopy (they are immutable, so the default
+    protocol, which sets attributes, could not rebuild them)."""
+
+    def values(self):
+        rng = random.Random(3)
+        out = [Hy(0, 0), Hy(1, 2), Hy('1/2', '-3/4'), Hy.parse('j', rank=2), Hy(1, 2, mu=1)]
+        for signs in SIGNATURES_UP_TO_RANK_3 + SIGNATURES_RANK_4:
+            out.append(Hy.from_array([Fraction(rng.randint(-9, 9), rng.randint(1, 4))
+                                      for _ in range(2 ** len(signs))], signs=signs))
+        return out
+
+    def test_pickle_round_trip_at_every_protocol(self):
+        import pickle
+        for x in self.values():
+            for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+                with self.subTest(x=x, protocol=protocol):
+                    y = pickle.loads(pickle.dumps(x, protocol))
+                    self.assertEqual(y, x)
+                    self.assertEqual((y.rank, y.signs, repr(y)), (x.rank, x.signs, repr(x)))
+                    self.assertEqual(hash(y), hash(x))
+
+    def test_copy_and_deepcopy(self):
+        import copy
+        for x in self.values():
+            with self.subTest(x=x):
+                self.assertEqual(copy.copy(x), x)
+                self.assertEqual(copy.deepcopy(x), x)
+                self.assertEqual(copy.deepcopy([x, {'k': x}]), [x, {'k': x}])
+
+    def test_the_copy_is_still_immutable_and_usable(self):
+        import copy, pickle
+        y = pickle.loads(pickle.dumps(Hy(1, 2)))
+        with self.assertRaises(AttributeError):
+            y._real = 5
+        self.assertEqual(copy.deepcopy(y) * y, Hy(-3, 4))
+
+    def test_hurwitz_values_still_pickle(self):
+        import copy, pickle
+        from hyprat import Hu
+        u = Hu(1, 1)
+        self.assertEqual(pickle.loads(pickle.dumps(u)), u)
+        self.assertEqual(copy.deepcopy(u), u)
 
 
 class TestTextOperandRank(unittest.TestCase):

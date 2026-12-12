@@ -425,6 +425,18 @@ class Hy:
     def __delattr__(self, name):
         raise AttributeError("Hy instances are immutable")
 
+    # Pickling and copying.  The default protocol restores state by setting
+    # attributes, which an immutable object forbids, so rebuild through the
+    # internal constructor instead.  Immutable values are safe to share.
+    def __reduce__(self):
+        return _rebuild_hy, (type(self), self._real, self._imag, self._mu)
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
     # ---------------------------------------------------------------- #
     # Accessors
     # ---------------------------------------------------------------- #
@@ -1710,6 +1722,11 @@ def _rank(x: _Value) -> int:
 # --------------------------------------------------------------------------
 # Signatures (the per-level Cayley-Dickson parameters)
 # --------------------------------------------------------------------------
+
+def _rebuild_hy(cls, real, imag, mu):
+    """Unpickling helper: rebuild from already-valid components."""
+    return cls._make(real, imag, mu)
+
 
 def _coerce_mu(m) -> Fraction:
     """A single Cayley-Dickson parameter: any nonzero rational."""

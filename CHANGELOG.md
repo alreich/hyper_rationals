@@ -38,6 +38,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   migration and no longer claims that factoring is hard; the key-exchange
   example now shows the attack that breaks it.
 
+### Fixed
+
+- `Hy` values can now be pickled and unpickled, copied and deep-copied: `pickle.loads(pickle.dumps(x))`, `copy.copy(x)` and `copy.deepcopy(x)` raised
+  `AttributeError` (`Hy instances are immutable`) because the default protocol sets attributes
+
 ### Added
 
 - `Hy.parse(..., rank=)` (also `Hy.from_string`), and `signs=` now fixes the rank
