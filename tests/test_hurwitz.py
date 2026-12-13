@@ -294,10 +294,36 @@ class TestStrings(unittest.TestCase):
 
     def test_parse_rejects_malformed_text(self):
         for bad in ["", "   ", "()", "+", "-", "i+", "1++i", "1+-i", "ii", "1i2",
-                    "1+2l", "1+2e1", "1+L", "abc", "1 2", "(1+2i", "1+2i)",
+                    "1+2l", "1+2e", "1+L", "abc", "1 2", "(1+2i", "1+2i)",
                     "1/i", "1.5.5+0i+0j+0k", "i j", "1+k+*", "((1))"]:
             with self.assertRaises(ValueError, msg=repr(bad)):
                 Hu.parse(bad)
+
+    def test_parse_reads_exponents(self):
+        cases = {"1e3": Hu(1000), "1E3": Hu(1000), "1e+3": Hu(1000), "2e0": Hu(2),
+                 "1e3i": Hu(0, 1000, 0, 0), "1+2e1j": Hu(1, 0, 20, 0),
+                 "(1e1+2e1i+3e1j+4e1k)": Hu(10, 20, 30, 40),
+                 "5e-1+5e-1i+5e-1j+5e-1k": OMEGA, "15e-1+5e-1i+5e-1j+5e-1k": Hu("3/2", "1/2", "1/2", "1/2"),
+                 "25e-2+0i+0j+0k": None, "1.5e1": Hu(15), "- 1e3 + 2e-0i": Hu(-1000, 2, 0, 0),
+                 " ( 1e3 + 1e3i ) ": Hu(1000, 1000, 0, 0)}
+        for text, want in cases.items():
+            if want is None:
+                with self.assertRaises(ValueError, msg=text):
+                    Hu.parse(text)
+            else:
+                self.assertEqual(Hu.parse(text), want, text)
+                self.assertEqual(Hu(text), want, text)
+
+    def test_parse_rejects_malformed_exponents(self):
+        for bad in ["1e", "e3", "1e+", "1e-", "1e - 3", "1e- 3", "1e -3", "1 e3", "1e 3",
+                    "1e3e3", "1e3.5", "1.e3", ".5e3", "1e3 i", "1e--3", "1/2e3", "1e3/2",
+                    "1e3 + ", "1e-3-", "1+e3", "1e+-3", "1e-3", "1e-1i+1e-1j+1e-1k+1e-1"]:
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                Hu.parse(bad)
+
+    def test_exponent_text_agrees_with_hy_parse(self):
+        for text in ["1e3", "1.5e1", "2e1i+3e0j", "1e2+1e1i+1e0j+1e1k", "5e-1+5e-1i+5e-1j+5e-1k"]:
+            self.assertEqual(Hu.parse(text), Hu.from_hy(Hy.parse(text, rank=2)), text)
 
     def test_parse_rejects_non_hurwitz_values(self):
         for bad in ["1/2", "1/2+1/2i", "1/2+1/2i+1/2j+k", "1/3+i", "0.25+0i+0j+0k",

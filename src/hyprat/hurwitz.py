@@ -203,7 +203,11 @@ def _why_not_quaternion(h: Hy) -> str:
             "not a quaternion")
 
 
-_TERM_RE = re.compile(r"^([+-]?)(\d+(?:\.\d+|/\d+)?)?([ijk])?$")
+# A coefficient is a fraction ('3/4'), or a decimal or integer with an optional
+# exponent ('2', '2.5', '1e3', '2.5E+1'), as for Hy.parse; the sign of an
+# exponent belongs to the number.  (A result that is not a Hurwitz integer, such
+# as '1e-3', is rejected when the Hu is built.)
+_TERM_RE = re.compile(r"^([+-]?)(\d+/\d+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)?([ijk])?$")
 
 
 def _parse_coords(text: str) -> Tuple[Fraction, Fraction, Fraction, Fraction]:
@@ -211,12 +215,15 @@ def _parse_coords(text: str) -> Tuple[Fraction, Fraction, Fraction, Fraction]:
     s = text.strip()
     if s.startswith("(") and s.endswith(")"):
         s = s[1:-1].strip()
-    s = re.sub(r"\s*([+-])\s*", r"\1", s)       # spaces are fine around + and -
+    # Spaces are fine around + and -, but not next to the sign of an exponent, where
+    # closing up the gap would make a number of '1e - 3'.
+    s = re.sub(r"(?<!\d[eE])\s*([+-])\s*", r"\1", s)
     if s == "":
         raise ValueError("cannot parse an empty string as a Hu")
     if re.search(r"\s", s):
         raise ValueError(f"cannot parse {text!r} as a Hu: unexpected whitespace")
-    tokens = re.findall(r"[+-]?[^+-]+", s)
+    # Terms are separated by signs, except the sign of an exponent ('1e-3').
+    tokens = re.findall(r"[+-]?(?:[^+-]|(?<=\d[eE])[+-])+", s)
     if "".join(tokens) != s:
         raise ValueError(f"cannot parse {text!r} as a Hu")
     coeffs = {"": Fraction(0), "i": Fraction(0), "j": Fraction(0), "k": Fraction(0)}
@@ -352,7 +359,8 @@ class Hu:
         quaternion labels ``i``, ``j``, ``k`` (a term with no coefficient
         means 1).  The outer parentheses are optional, spaces are allowed
         around ``+`` and ``-``, and coefficients may be integers, fractions
-        or decimals.  Raises
+        or decimals, with an exponent if you like (``'1e3'`` is 1000, as for
+        ``Hy.parse``; ``'1e-3'`` is no Hurwitz integer).  Raises
         ``ValueError`` for text that is malformed or whose coordinates do
         not make a Hurwitz integer.
 

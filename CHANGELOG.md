@@ -57,6 +57,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Hu.parse` (and `Hu('...')`) accepts exponent notation in coefficients, as
+  `Hy.parse` does: `'1e3'` is 1000 and `'2e1i'` is `20i`, and a result that is not a
+  Hurwitz integer, such as `'1e-3'`, raises `ValueError`.  White space inside an
+  exponent (`'1e - 3'`) is an error.  Text without exponents is read as before
+
 - `Hy.parse` accepts exponent notation in coefficients, as `Hy('1e3')` and
   text operands (`x + '1e3'`) already did through `Fraction`: `'1e3'` is 1000,
   `'1.5E-3'` is 3/2000 and `'2e+1j'` is `20j`.  An exponent is `e` or `E`, an
